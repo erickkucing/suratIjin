@@ -14,7 +14,7 @@ import {
 } from "../redis";
 
 describe("Adversarial Challenge & Stress Tests for src/lib/redis.ts", () => {
-  const REAL_REDIS_URL = "redis://127.0.0.1:6379";
+  const REAL_REDIS_URL = process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15";
 
   afterEach(async () => {
     await disconnectRedis();

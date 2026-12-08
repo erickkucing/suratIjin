@@ -274,7 +274,7 @@ describe("OCR Roster API Route (/api/ocr/roster)", () => {
 
   it("should utilize Redis cache for repeated scans with identical file hash", async () => {
     const { initializeRedis, disconnectRedis, deleteCache } = await import("@/lib/redis");
-    await initializeRedis("redis://127.0.0.1:6379");
+    await initializeRedis(process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15");
 
     const adminUser = await db.query.users.findFirst({
       where: eq(users.role, "superadmin"),

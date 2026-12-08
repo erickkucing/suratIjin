@@ -2,6 +2,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getAdminOverviewData } from "@/db/queries";
 import { getSystemSettings } from "@/lib/system-settings";
+import { getRedisKeyPrefix } from "@/lib/redis";
 import { AdminClient } from "./admin-client";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ export default async function AdminPage() {
       initialTeachers={overview.teachers}
       initialSettings={settings}
       superadminName={user.displayName}
+      redisKeyPrefix={getRedisKeyPrefix()}
     />
   );
 }

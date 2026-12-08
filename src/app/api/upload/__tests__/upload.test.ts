@@ -74,7 +74,7 @@ describe("File Upload Deduplication & Soft Fallback (/api/upload)", () => {
   }
 
   it("should upload file on cache miss and return deduplicated path on duplicate upload", async () => {
-    await initializeRedis("redis://127.0.0.1:6379");
+    await initializeRedis(process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15");
 
     // 1. First upload
     const req1 = createUploadRequest(samplePngBuffer, "test-letter.png", "image/png");
@@ -108,7 +108,7 @@ describe("File Upload Deduplication & Soft Fallback (/api/upload)", () => {
   });
 
   it("should re-save file if cached entry exists in Redis but file was removed from disk", async () => {
-    await initializeRedis("redis://127.0.0.1:6379");
+    await initializeRedis(process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15");
 
     // Generate unique valid PDF buffer for this test
     const uniqueId = crypto.randomBytes(8).toString("hex");
@@ -146,7 +146,7 @@ describe("File Upload Deduplication & Soft Fallback (/api/upload)", () => {
   });
 
   it("should upload PDF files properly and support deduplication", async () => {
-    await initializeRedis("redis://127.0.0.1:6379");
+    await initializeRedis(process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15");
 
     const req1 = createUploadRequest(samplePdfBuffer, "sample.pdf", "application/pdf");
     const res1 = await POST(req1 as any);

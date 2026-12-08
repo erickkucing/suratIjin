@@ -316,7 +316,7 @@ describe("OCR Letter API Route (/api/ocr/letter)", () => {
 
   it("should serve OCR result from Redis cache on duplicate request", async () => {
     const { initializeRedis, disconnectRedis, deleteCache } = await import("@/lib/redis");
-    await initializeRedis("redis://127.0.0.1:6379");
+    await initializeRedis(process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15");
 
     const adminUser = await db.query.users.findFirst({
       where: eq(users.role, "superadmin"),
@@ -442,7 +442,7 @@ describe("AI Refine API Route (/api/ocr/letter/ai-refine)", () => {
 
   it("should process on-demand vision refinement via 9router AI and cache result in Redis", async () => {
     const { initializeRedis, disconnectRedis, deleteCache } = await import("@/lib/redis");
-    await initializeRedis("redis://127.0.0.1:6379");
+    await initializeRedis(process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15");
 
     const adminUser = await db.query.users.findFirst({
       where: eq(users.role, "superadmin"),

@@ -1,4 +1,5 @@
 import Redis, { type RedisOptions } from "ioredis";
+import { DEFAULT_REDIS_KEY_PREFIX, normalizeRedisKeyPrefix } from "./redis-utils";
 
 // ==========================================
 // 1. Types & Global Singleton State
@@ -9,6 +10,7 @@ export type CircuitBreakerState = "CLOSED" | "OPEN" | "HALF_OPEN";
 export interface RedisGlobalState {
   client: Redis | null;
   currentUrl: string | null;
+  currentKeyPrefix: string | null;
   isConnected: boolean;
   circuitBreaker: {
     state: CircuitBreakerState;
@@ -23,6 +25,15 @@ const CIRCUIT_BREAKER_CONFIG = {
   COOLDOWN_MS: 30000,
 };
 
+export function getRedisKeyPrefix(): string {
+  return normalizeRedisKeyPrefix(process.env.REDIS_KEY_PREFIX ?? DEFAULT_REDIS_KEY_PREFIX);
+}
+
+export function getRedisConnectionName(prefix = getRedisKeyPrefix()): string {
+  const cleaned = prefix.replace(/:+$/, "").replace(/[^a-zA-Z0-9._-]/g, "");
+  return cleaned || "surat-ijin";
+}
+
 const globalForRedis = globalThis as unknown as {
   __suratIjinRedisState?: RedisGlobalState;
 };
@@ -30,6 +41,7 @@ const globalForRedis = globalThis as unknown as {
 const state: RedisGlobalState = globalForRedis.__suratIjinRedisState ?? {
   client: null,
   currentUrl: null,
+  currentKeyPrefix: null,
   isConnected: false,
   circuitBreaker: {
     state: "CLOSED",
@@ -192,6 +204,17 @@ export async function deleteCachePattern(pattern: string): Promise<number> {
     return 0;
   }
 
+  const prefix = state.currentKeyPrefix || getRedisKeyPrefix();
+  const cleanPattern = pattern ? pattern.trim() : "";
+  if (!cleanPattern) {
+    return 0;
+  }
+
+  // SCAN MATCH does not use ioredis keyPrefix automatically, so always scope pattern to app prefix
+  const scopedPattern = cleanPattern.startsWith(prefix)
+    ? cleanPattern
+    : `${prefix}${cleanPattern}`;
+
   try {
     let cursor = "0";
     let deletedCount = 0;
@@ -200,15 +223,23 @@ export async function deleteCachePattern(pattern: string): Promise<number> {
       const [nextCursor, keys] = await state.client.scan(
         cursor,
         "MATCH",
-        pattern,
+        scopedPattern,
         "COUNT",
         100
       );
       cursor = nextCursor;
 
       if (keys && keys.length > 0) {
-        const count = await state.client.del(...keys);
-        deletedCount += typeof count === "number" ? count : keys.length;
+        // Strip prefix once before del() because ioredis keyPrefix automatically prepends it on del
+        const unprefixedKeys = keys
+          .filter((k) => typeof k === "string" && k.startsWith(prefix))
+          .map((k) => k.slice(prefix.length))
+          .filter((k) => k.length > 0);
+
+        if (unprefixedKeys.length > 0) {
+          const count = await state.client.del(...unprefixedKeys);
+          deletedCount += typeof count === "number" ? count : unprefixedKeys.length;
+        }
       }
     } while (cursor !== "0");
 
@@ -287,6 +318,7 @@ export async function testRedisConnection(
       enableOfflineQueue: false,
       lazyConnect: true,
       retryStrategy: () => null,
+      connectionName: `${getRedisConnectionName()}-probe`,
     });
 
     testClient.on("error", () => {});
@@ -328,16 +360,24 @@ export async function initializeRedis(url: string): Promise<boolean> {
     return false;
   }
 
+  const keyPrefix = getRedisKeyPrefix();
+  const connectionName = getRedisConnectionName(keyPrefix);
+
   if (
     state.client &&
     state.currentUrl === trimmedUrl &&
+    state.currentKeyPrefix === keyPrefix &&
     state.isConnected &&
     state.client.status === "ready"
   ) {
     return true;
   }
 
-  if (state.initPromise && state.currentUrl === trimmedUrl) {
+  if (
+    state.initPromise &&
+    state.currentUrl === trimmedUrl &&
+    state.currentKeyPrefix === keyPrefix
+  ) {
     return state.initPromise;
   }
 
@@ -348,6 +388,7 @@ export async function initializeRedis(url: string): Promise<boolean> {
     if (
       state.client &&
       state.currentUrl === trimmedUrl &&
+      state.currentKeyPrefix === keyPrefix &&
       state.isConnected &&
       state.client.status === "ready"
     ) {
@@ -362,6 +403,7 @@ export async function initializeRedis(url: string): Promise<boolean> {
 
     try {
       state.currentUrl = trimmedUrl;
+      state.currentKeyPrefix = keyPrefix;
       const options: RedisOptions = {
         maxRetriesPerRequest: 1,
         connectTimeout: 2000,
@@ -369,6 +411,8 @@ export async function initializeRedis(url: string): Promise<boolean> {
         enableOfflineQueue: false,
         lazyConnect: true,
         retryStrategy: (times) => (times > 3 ? null : Math.min(times * 200, 1000)),
+        keyPrefix,
+        connectionName,
       };
 
       const client = new Redis(trimmedUrl, options);
@@ -403,6 +447,7 @@ export async function initializeRedis(url: string): Promise<boolean> {
         state.client.disconnect();
         state.client = null;
         state.currentUrl = null;
+        state.currentKeyPrefix = null;
       }
       return false;
     } finally {
@@ -419,6 +464,7 @@ export async function disconnectRedis(): Promise<void> {
   const client = state.client;
   state.client = null;
   state.currentUrl = null;
+  state.currentKeyPrefix = null;
   state.isConnected = false;
   state.circuitBreaker.state = "CLOSED";
   state.circuitBreaker.failures = 0;
@@ -444,6 +490,7 @@ export function _resetRedisStateForTesting(): void {
   }
   state.client = null;
   state.currentUrl = null;
+  state.currentKeyPrefix = null;
   state.isConnected = false;
   state.circuitBreaker.state = "CLOSED";
   state.circuitBreaker.failures = 0;

@@ -148,7 +148,7 @@ describe("System Settings & 5 Curated Themes", () => {
 
   it("should populate Redis cache and purge upon invalidateSystemSettingsCache", async () => {
     const { initializeRedis, disconnectRedis, getCache } = await import("@/lib/redis");
-    await initializeRedis("redis://127.0.0.1:6379");
+    await initializeRedis(process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15");
 
     try {
       await invalidateSystemSettingsCache();

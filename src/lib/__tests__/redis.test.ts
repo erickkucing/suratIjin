@@ -128,6 +128,8 @@ vi.mock("ioredis", () => {
 // Import redis module under test
 import {
   getRedisClient,
+  getRedisKeyPrefix,
+  getRedisConnectionName,
   isRedisConnected,
   getCache,
   setCache,
@@ -259,19 +261,37 @@ describe("src/lib/redis.ts - Core Resilient Redis Client", () => {
       expect(client.del).toHaveBeenCalledWith("cache:target");
     });
 
-    it("should scan and delete matching keys in deleteCachePattern", async () => {
+    it("should scan with scoped prefix and strip prefix before calling del in deleteCachePattern", async () => {
       const client = mockRedisInstances[0];
-      // Mock 2-page SCAN cursor: "10" then "0"
+      const prefix = getRedisKeyPrefix();
+      // Mock 2-page SCAN cursor: "10" then "0" (Redis returns physical prefixed keys)
       client.scan
-        .mockResolvedValueOnce(["10", ["cache:dash:1", "cache:dash:2"]])
-        .mockResolvedValueOnce(["0", ["cache:dash:3"]]);
+        .mockResolvedValueOnce(["10", [`${prefix}cache:dash:1`, `${prefix}cache:dash:2`]])
+        .mockResolvedValueOnce(["0", [`${prefix}cache:dash:3`]]);
       client.del.mockResolvedValue(2);
 
       const deletedTotal = await deleteCachePattern("cache:dash:*");
       expect(deletedTotal).toBeGreaterThan(0);
       expect(client.scan).toHaveBeenCalledTimes(2);
+      expect(client.scan).toHaveBeenCalledWith("0", "MATCH", `${prefix}cache:dash:*`, "COUNT", 100);
       expect(client.del).toHaveBeenCalledWith("cache:dash:1", "cache:dash:2");
       expect(client.del).toHaveBeenCalledWith("cache:dash:3");
+    });
+
+    it("should ignore foreign keys without app prefix returned by scan in deleteCachePattern", async () => {
+      const client = mockRedisInstances[0];
+      const prefix = getRedisKeyPrefix();
+      client.scan.mockResolvedValueOnce([
+        "0",
+        ["other-app:cache:dash:1", "cache:settings:global", `${prefix}cache:dash:own`],
+      ]);
+      client.del.mockResolvedValueOnce(1);
+
+      const deletedTotal = await deleteCachePattern("*");
+      expect(client.scan).toHaveBeenCalledWith("0", "MATCH", `${prefix}*`, "COUNT", 100);
+      expect(client.del).toHaveBeenCalledTimes(1);
+      expect(client.del).toHaveBeenCalledWith("cache:dash:own");
+      expect(deletedTotal).toBe(1);
     });
 
     it("should handle 0 matches in deleteCachePattern without calling del with empty list", async () => {
@@ -413,11 +433,34 @@ describe("src/lib/redis.ts - Core Resilient Redis Client", () => {
   // Test Case 7: initializeRedis and disconnectRedis Lifecycle
   // --------------------------------------------------------------------------
   describe("7. Lifecycle management (initializeRedis & disconnectRedis)", () => {
-    it("should initialize client and mark connected on success", async () => {
-      const ok = await initializeRedis("redis://127.0.0.1:6379");
+    it("should initialize client with keyPrefix and connectionName and mark connected on success", async () => {
+      const ok = await initializeRedis("redis://127.0.0.1:6379/2");
       expect(ok).toBe(true);
       expect(isRedisConnected()).toBe(true);
       expect(getRedisClient()).not.toBeNull();
+      expect(mockRedisInstances[0].options.keyPrefix).toBe(getRedisKeyPrefix());
+      expect(mockRedisInstances[0].options.connectionName).toBe(getRedisConnectionName());
+    });
+
+    it("should reconnect cleanly when REDIS_KEY_PREFIX changes for the same URL", async () => {
+      const prevPrefix = process.env.REDIS_KEY_PREFIX;
+      try {
+        process.env.REDIS_KEY_PREFIX = "app-alpha:";
+        await initializeRedis("redis://127.0.0.1:6379/2");
+        expect(mockRedisInstances[0].options.keyPrefix).toBe("app-alpha:");
+
+        process.env.REDIS_KEY_PREFIX = "app-beta:";
+        await initializeRedis("redis://127.0.0.1:6379/2");
+        expect(mockRedisInstances[0].quit).toHaveBeenCalled();
+        expect(mockRedisInstances.length).toBe(2);
+        expect(mockRedisInstances[1].options.keyPrefix).toBe("app-beta:");
+      } finally {
+        if (prevPrefix === undefined) {
+          delete process.env.REDIS_KEY_PREFIX;
+        } else {
+          process.env.REDIS_KEY_PREFIX = prevPrefix;
+        }
+      }
     });
 
     it("should return false if connect throws during initializeRedis", async () => {

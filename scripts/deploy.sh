@@ -294,16 +294,21 @@ DATABASE_URL="mysql://surat_user:surat_pass_2026@127.0.0.1:3306/db_suratizin"
 JWT_SECRET=""
 STORAGE_PATH="./storage/uploads"
 NEXT_PUBLIC_APP_URL="http://localhost:${PORT}"
-REDIS_URL="redis://127.0.0.1:6379"
+REDIS_URL="redis://127.0.0.1:6379/2"
+REDIS_KEY_PREFIX="surat-ijin:"
 AI_ROUTER_ENABLED="false"
 EOF
     fi
 fi
 
-# Ensure Redis URL exists in .env
+# Ensure Redis URL & isolated key prefix exist in .env
 if ! grep -qE '^\s*REDIS_URL=' "${APP_DIR}/.env"; then
-    echo 'REDIS_URL="redis://127.0.0.1:6379"' >> "${APP_DIR}/.env"
-    log_info "REDIS_URL disinkronkan ke .env (redis://127.0.0.1:6379)."
+    echo 'REDIS_URL="redis://127.0.0.1:6379/2"' >> "${APP_DIR}/.env"
+    log_info "REDIS_URL disinkronkan ke .env (redis://127.0.0.1:6379/2)."
+fi
+if ! grep -qE '^\s*REDIS_KEY_PREFIX=' "${APP_DIR}/.env"; then
+    echo 'REDIS_KEY_PREFIX="surat-ijin:"' >> "${APP_DIR}/.env"
+    log_info "REDIS_KEY_PREFIX disinkronkan ke .env (surat-ijin:)."
 fi
 
 # Ensure strong, production-grade JWT_SECRET (mencegah SECURITY ERROR 500 di runtime)

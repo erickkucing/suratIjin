@@ -38,8 +38,10 @@ async function runBenchmark() {
   console.log("🚀 REDIS CACHING & PERFORMANCE QUANTITATIVE BENCHMARK");
   console.log("==========================================================");
 
-  // Ensure Redis is initialized
-  await initializeRedis("redis://127.0.0.1:6379");
+  // Ensure Redis is initialized in isolated benchmark DB & prefix
+  process.env.REDIS_KEY_PREFIX ||= "surat-ijin-bench:";
+  const BENCH_REDIS_URL = process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15";
+  await initializeRedis(BENCH_REDIS_URL);
   const redis = getRedisClient();
 
   if (!redis || !isRedisConnected()) {

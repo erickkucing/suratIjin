@@ -42,6 +42,7 @@ test.describe("07. Redis Features, Admin UI & Performance Suite", () => {
     const hostInput = page.locator('#redis-host-input');
     await expect(hostInput).not.toBeVisible();
     await expect(page.locator('#redis-port-input')).not.toBeVisible();
+    await expect(page.locator('#redis-db-input')).not.toBeVisible();
     await expect(page.locator('#redis-password-input')).not.toBeVisible();
     await expect(page.getByRole("button", { name: "Uji Koneksi", exact: true })).not.toBeVisible();
 
@@ -53,6 +54,7 @@ test.describe("07. Redis Features, Admin UI & Performance Suite", () => {
     // Verify fields and action buttons appear immediately
     await expect(hostInput).toBeVisible();
     await expect(page.locator('#redis-port-input')).toBeVisible();
+    await expect(page.locator('#redis-db-input')).toBeVisible();
     await expect(page.locator('#redis-password-input')).toBeVisible();
     await expect(page.getByRole("button", { name: "Uji Koneksi", exact: true })).toBeVisible();
     await expect(page.locator('button:has-text("Simpan Pengaturan")')).toBeVisible();
@@ -112,6 +114,9 @@ test.describe("07. Redis Features, Admin UI & Performance Suite", () => {
       await toggle.click();
     }
 
+    const dbSelect = page.locator('#redis-db-input');
+    const selectedDb = await dbSelect.inputValue();
+
     const saveBtn = page.locator('button:has-text("Simpan Pengaturan")');
     await saveBtn.click();
 
@@ -136,6 +141,7 @@ test.describe("07. Redis Features, Admin UI & Performance Suite", () => {
     // Fields must persist values
     await expect(page.locator('#redis-host-input')).toHaveValue('127.0.0.1');
     await expect(page.locator('#redis-port-input')).toHaveValue('6379');
+    await expect(page.locator('#redis-db-input')).toHaveValue(selectedDb);
   });
 
   test("04. Performance & Portal Caching: Cached response time is noticeably faster", async ({

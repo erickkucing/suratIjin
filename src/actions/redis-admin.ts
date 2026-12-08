@@ -10,6 +10,7 @@ import {
   disconnectRedis,
   isRedisConnected,
 } from "@/lib/redis";
+import { validateRedisDbPath } from "@/lib/redis-utils";
 import { invalidateSystemSettingsCache } from "@/lib/system-settings";
 import { revalidatePath } from "next/cache";
 
@@ -43,6 +44,16 @@ export async function testRedisConnectionAction(url: string) {
     return {
       success: false,
       error: "URL koneksi Redis tidak boleh kosong.",
+    };
+  }
+
+  const dbValidation = validateRedisDbPath(trimmed);
+  if (!dbValidation.valid) {
+    return {
+      success: false,
+      connected: false,
+      latencyMs: 0,
+      error: dbValidation.error,
     };
   }
 
@@ -101,6 +112,16 @@ export async function updateRedisSettingsAction(input: {
     };
   }
 
+  if (redisEnabled && cleanUrl) {
+    const dbValidation = validateRedisDbPath(cleanUrl);
+    if (!dbValidation.valid) {
+      return {
+        success: false,
+        error: dbValidation.error || "Index database Redis tidak valid.",
+      };
+    }
+  }
+
   try {
     // 1. Update database system_settings
     await db
@@ -119,14 +140,17 @@ export async function updateRedisSettingsAction(input: {
         },
       });
 
-    // 2. Adjust live Redis connection
+    // 2. Purge previous DB/in-memory settings cache before switching Redis connection
+    await invalidateSystemSettingsCache();
+
+    // 3. Adjust live Redis connection
     if (redisEnabled && cleanUrl) {
       await initializeRedis(cleanUrl);
     } else {
       await disconnectRedis();
     }
 
-    // 3. Invalidate local settings cache
+    // 4. Invalidate cache on new connection & local memory
     await invalidateSystemSettingsCache();
 
     try {

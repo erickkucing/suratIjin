@@ -27,7 +27,8 @@ async function runForensicAudit() {
   console.log("FORENSIC AUDITOR M2: EMPIRICAL VERIFICATION HARNESS");
   console.log("===============================================================================\n");
 
-  const REDIS_URL = "redis://127.0.0.1:6379";
+  process.env.REDIS_KEY_PREFIX ||= "surat-ijin-test:";
+  const REDIS_URL = process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15";
   const checks: { name: string; pass: boolean; details: string }[] = [];
 
   function recordCheck(name: string, pass: boolean, details: string) {

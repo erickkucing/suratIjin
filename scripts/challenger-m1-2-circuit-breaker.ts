@@ -18,7 +18,8 @@ async function testCircuitBreaker() {
   console.log("CHALLENGER M1-2: CIRCUIT BREAKER STATE TRANSITION TEST");
   console.log("===============================================================================\n");
 
-  const LIVE_URL = "redis://127.0.0.1:6379";
+  process.env.REDIS_KEY_PREFIX ||= "surat-ijin-test:";
+  const LIVE_URL = process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15";
   await initializeRedis(LIVE_URL);
 
   const client = getRedisClient();

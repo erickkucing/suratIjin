@@ -7,6 +7,7 @@
 
 import {
   getRedisClient,
+  getRedisKeyPrefix,
   isRedisConnected,
   getCache,
   setCache,
@@ -79,7 +80,9 @@ async function run() {
   console.log("CHALLENGER M1-2: LIVE REDIS & CHAOS TEST HARNESS (127.0.0.1:6379)");
   console.log("===============================================================================\n");
 
-  const LIVE_URL = "redis://127.0.0.1:6379";
+  process.env.REDIS_KEY_PREFIX ||= "surat-ijin-test:";
+  const keyPrefix = getRedisKeyPrefix();
+  const LIVE_URL = process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15";
   const INVALID_PORT_URL = "redis://127.0.0.1:6399";
   const INVALID_SCHEME_URL = "http://127.0.0.1:6379";
 
@@ -154,14 +157,14 @@ async function run() {
 
     // Clean keys beforehand
     await rawClient.del(
-      "test:obj",
-      "test:str",
-      "test:num",
-      "test:bool",
-      "test:arr",
-      "test:ttl",
-      "test:empty_str",
-      "test:zero"
+      `${keyPrefix}test:obj`,
+      `${keyPrefix}test:str`,
+      `${keyPrefix}test:num`,
+      `${keyPrefix}test:bool`,
+      `${keyPrefix}test:arr`,
+      `${keyPrefix}test:ttl`,
+      `${keyPrefix}test:empty_str`,
+      `${keyPrefix}test:zero`
     );
 
     // 3.1 Complex Object
@@ -192,8 +195,8 @@ async function run() {
     assert("Operations", "setCache string returns true", setStrOk, true);
 
     // Check what is stored in raw Redis
-    const rawStored = await rawClient.get("test:str");
-    console.log(`[Diagnostic] Raw Redis content for "test:str":`, JSON.stringify(rawStored));
+    const rawStored = await rawClient.get(`${keyPrefix}test:str`);
+    console.log(`[Diagnostic] Raw Redis content for "${keyPrefix}test:str":`, JSON.stringify(rawStored));
 
     const getStr = await getCache<string>("test:str");
     console.log(`[Diagnostic] getCache("test:str") returned:`, JSON.stringify(getStr));
@@ -221,26 +224,29 @@ async function run() {
     console.log("Seeding 150 pattern keys...");
     const pipeline = rawClient.pipeline();
     for (let i = 0; i < 150; i++) {
-      pipeline.set(`test:patt:${i}`, `val-${i}`);
+      pipeline.set(`${keyPrefix}test:patt:${i}`, `val-${i}`);
     }
-    pipeline.set("test:other:survivor", "keep-me");
+    pipeline.set(`${keyPrefix}test:other:survivor`, "keep-me");
+    pipeline.set("foreign:test:patt:0", "keep-foreign");
     await pipeline.exec();
 
     const deletedPattCount = await deleteCachePattern("test:patt:*");
     console.log(`deleteCachePattern("test:patt:*") deleted: ${deletedPattCount}`);
     assert("Operations", "deleteCachePattern deleted all 150 keys across pages", deletedPattCount, 150);
 
-    const survivor = await rawClient.get("test:other:survivor");
+    const survivor = await rawClient.get(`${keyPrefix}test:other:survivor`);
     assert("Operations", "deleteCachePattern preserves non-matching keys", survivor, "keep-me");
-    await rawClient.del("test:other:survivor");
+    const foreignSurvivor = await rawClient.get("foreign:test:patt:0");
+    assert("Operations", "deleteCachePattern preserves unprefixed foreign keys", foreignSurvivor, "keep-foreign");
+    await rawClient.del(`${keyPrefix}test:other:survivor`, "foreign:test:patt:0");
 
     // 3.9 redisIncr
-    await rawClient.del("test:rate:incr");
+    await rawClient.del(`${keyPrefix}test:rate:incr`);
     const count1 = await redisIncr("test:rate:incr", 60);
     assert("Operations", "redisIncr first call returns 1", count1, 1);
     const count2 = await redisIncr("test:rate:incr", 60);
     assert("Operations", "redisIncr second call returns 2", count2, 2);
-    const ttlIncr = await rawClient.ttl("test:rate:incr");
+    const ttlIncr = await rawClient.ttl(`${keyPrefix}test:rate:incr`);
     assertTrue("Operations", "redisIncr sets TTL > 0 and <= 60", ttlIncr > 0 && ttlIncr <= 60, `TTL was ${ttlIncr}`);
 
     // --------------------------------------------------------------------------
@@ -249,10 +255,10 @@ async function run() {
     console.log("\n--- SUITE 4: Chaos & Disconnect Testing ---");
 
     // 4.1 Corrupted JSON recovery on live Redis
-    await rawClient.set("test:corrupted", "{ malformed json: not valid }");
+    await rawClient.set(`${keyPrefix}test:corrupted`, "{ malformed json: not valid }");
     const corruptedRes = await getCache("test:corrupted");
     assert("Chaos", "Corrupted JSON in Redis returns null without throwing", corruptedRes, null);
-    await rawClient.del("test:corrupted");
+    await rawClient.del(`${keyPrefix}test:corrupted`);
 
     // 4.2 Graceful disconnect
     await disconnectRedis();

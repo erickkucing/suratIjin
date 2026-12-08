@@ -127,6 +127,7 @@ describe("Redis Cache Server UI in Database Subtab", () => {
     // When disabled, configuration fields and action buttons are NOT rendered
     expect(screen.queryByLabelText(/Host \/ Alamat Server Redis/i)).toBeNull();
     expect(screen.queryByLabelText(/Port Redis/i)).toBeNull();
+    expect(screen.queryByLabelText(/Database Index \(0–15\)/i)).toBeNull();
     expect(screen.queryByLabelText(/Password Redis \(Opsional\)/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /^Uji Koneksi$/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Simpan Pengaturan/i })).toBeNull();
@@ -164,10 +165,15 @@ describe("Redis Cache Server UI in Database Subtab", () => {
     expect(portInput).toBeTruthy();
     expect(portInput.value).toBe("6379");
 
+    const dbSelect = screen.getByLabelText(/Database Index \(0–15\)/i) as HTMLSelectElement;
+    expect(dbSelect).toBeTruthy();
+    expect(dbSelect.value).toBe("0");
+
     const passInput = screen.getByLabelText(/Password Redis \(Opsional\)/i) as HTMLInputElement;
     expect(passInput).toBeTruthy();
     expect(passInput.value).toBe("");
 
+    expect(screen.getByTestId("redis-key-prefix").textContent).toBe("surat-ijin:");
     expect(screen.getByRole("button", { name: /^Uji Koneksi$/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Simpan Pengaturan/i })).toBeTruthy();
     expect(screen.getByTitle(/Periksa status koneksi Redis sekarang/i)).toBeTruthy();
@@ -196,7 +202,7 @@ describe("Redis Cache Server UI in Database Subtab", () => {
 
     expect(redisAdminActions.updateRedisSettingsAction).toHaveBeenCalledWith({
       redisEnabled: true,
-      redisUrl: "redis://127.0.0.1:6379",
+      redisUrl: "redis://127.0.0.1:6379/0",
     });
     expect(screen.getByText(/Pengaturan Tersimpan/i)).toBeTruthy();
   });
@@ -221,10 +227,10 @@ describe("Redis Cache Server UI in Database Subtab", () => {
       fireEvent.click(testBtn);
     });
 
-    expect(redisAdminActions.testRedisConnectionAction).toHaveBeenCalledWith("redis://127.0.0.1:6379");
+    expect(redisAdminActions.testRedisConnectionAction).toHaveBeenCalledWith("redis://127.0.0.1:6379/0");
     expect(redisAdminActions.updateRedisSettingsAction).toHaveBeenCalledWith({
       redisEnabled: true,
-      redisUrl: "redis://127.0.0.1:6379",
+      redisUrl: "redis://127.0.0.1:6379/0",
     });
     expect(screen.getByText(/Koneksi Berhasil \(2 ms\)/i)).toBeTruthy();
   });
@@ -250,7 +256,49 @@ describe("Redis Cache Server UI in Database Subtab", () => {
 
     expect(redisAdminActions.updateRedisSettingsAction).toHaveBeenCalledWith({
       redisEnabled: true,
-      redisUrl: "redis://127.0.0.1:6379",
+      redisUrl: "redis://127.0.0.1:6379/0",
+    });
+  });
+
+  it("should default fresh redisUrl: null to DB 2 and allow selecting another DB index + display custom prefix", async () => {
+    render(
+      <AdminClient
+        initialClasses={[]}
+        initialTeachers={[]}
+        initialSettings={{
+          ...baseSettings,
+          redisEnabled: true,
+          redisUrl: null,
+        }}
+        superadminName="Superadmin"
+        redisKeyPrefix="custom-app:"
+      />
+    );
+
+    navigateToDatabaseSubtab();
+
+    const dbSelect = screen.getByLabelText(/Database Index \(0–15\)/i) as HTMLSelectElement;
+    expect(dbSelect.value).toBe("2");
+    expect(screen.getByTestId("redis-key-prefix").textContent).toBe("custom-app:");
+
+    const saveBtn = screen.getByRole("button", { name: /Simpan Pengaturan/i });
+    await act(async () => {
+      fireEvent.click(saveBtn);
+    });
+    expect(redisAdminActions.updateRedisSettingsAction).toHaveBeenLastCalledWith({
+      redisEnabled: true,
+      redisUrl: "redis://127.0.0.1:6379/2",
+    });
+
+    fireEvent.change(dbSelect, { target: { value: "5" } });
+    expect(dbSelect.value).toBe("5");
+
+    await act(async () => {
+      fireEvent.click(saveBtn);
+    });
+    expect(redisAdminActions.updateRedisSettingsAction).toHaveBeenLastCalledWith({
+      redisEnabled: true,
+      redisUrl: "redis://127.0.0.1:6379/5",
     });
   });
 

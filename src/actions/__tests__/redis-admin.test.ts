@@ -92,11 +92,26 @@ describe("redis-admin server actions", () => {
         latencyMs: 2,
       });
 
-      const res = await testRedisConnectionAction("redis://127.0.0.1:6379");
+      const res = await testRedisConnectionAction("redis://127.0.0.1:6379/2");
       expect(res.success).toBe(true);
       expect(res.connected).toBe(true);
       expect(res.latencyMs).toBe(2);
-      expect(testRedisConnection).toHaveBeenCalledWith("redis://127.0.0.1:6379");
+      expect(testRedisConnection).toHaveBeenCalledWith("redis://127.0.0.1:6379/2");
+    });
+
+    it("should reject invalid Redis DB index before probing connection", async () => {
+      vi.mocked(getCurrentUser).mockResolvedValueOnce({
+        id: 1,
+        username: "admin",
+        displayName: "Superadmin",
+        role: "superadmin",
+      });
+
+      const res = await testRedisConnectionAction("redis://127.0.0.1:6379/16");
+      expect(res.success).toBe(false);
+      expect(res.connected).toBe(false);
+      expect(res.error).toMatch(/0 hingga 15/i);
+      expect(testRedisConnection).not.toHaveBeenCalled();
     });
   });
 
@@ -136,12 +151,36 @@ describe("redis-admin server actions", () => {
 
       const res = await updateRedisSettingsAction({
         redisEnabled: true,
-        redisUrl: "redis://127.0.0.1:6379",
+        redisUrl: "redis://127.0.0.1:6379/2",
       });
 
       expect(res.success).toBe(true);
-      expect(initializeRedis).toHaveBeenCalledWith("redis://127.0.0.1:6379");
+      expect(initializeRedis).toHaveBeenCalledWith("redis://127.0.0.1:6379/2");
       expect(invalidateSystemSettingsCache).toHaveBeenCalled();
+    });
+
+    it("should reject out-of-range or non-numeric Redis DB index on save", async () => {
+      vi.mocked(getCurrentUser).mockResolvedValue({
+        id: 1,
+        username: "admin",
+        displayName: "Superadmin",
+        role: "superadmin",
+      });
+
+      const badRange = await updateRedisSettingsAction({
+        redisEnabled: true,
+        redisUrl: "redis://127.0.0.1:6379/16",
+      });
+      expect(badRange.success).toBe(false);
+      expect(badRange.error).toMatch(/0 hingga 15/i);
+
+      const badAlpha = await updateRedisSettingsAction({
+        redisEnabled: true,
+        redisUrl: "redis://127.0.0.1:6379/abc",
+      });
+      expect(badAlpha.success).toBe(false);
+      expect(badAlpha.error).toMatch(/0 hingga 15/i);
+      expect(initializeRedis).not.toHaveBeenCalled();
     });
 
     it("should disconnect redis when disabled", async () => {

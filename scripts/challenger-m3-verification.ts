@@ -43,8 +43,9 @@ async function runEmpiricalHarness() {
   console.log("EMPIRICAL CHALLENGER M3-1: CACHING & BENCHMARK STRESS HARNESS");
   console.log("===============================================================================\n");
 
+  process.env.REDIS_KEY_PREFIX ||= "surat-ijin-test:";
   const results: CheckResult[] = [];
-  const REDIS_URL = "redis://127.0.0.1:6379";
+  const REDIS_URL = process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15";
 
   function record(test: string, suite: string, passed: boolean, details: string, metrics?: Record<string, any>) {
     results.push({ suite, test, passed, details, metrics });

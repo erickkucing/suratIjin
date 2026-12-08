@@ -1,11 +1,25 @@
 import { test, expect } from "@playwright/test";
-import { execSync } from "child_process";
+import { db } from "@/db";
+import { systemSettings } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { initializeRedis, deleteCachePattern, disconnectRedis } from "@/lib/redis";
+
+async function clearAppRateLimitKeys() {
+  try {
+    const row = await db.query.systemSettings.findFirst({
+      where: eq(systemSettings.id, 1),
+    });
+    if (row?.redisEnabled && row.redisUrl) {
+      await initializeRedis(row.redisUrl);
+      await deleteCachePattern("ratelimit:*");
+      await disconnectRedis();
+    }
+  } catch {}
+}
 
 test.describe("01. Authentication & Security Module", () => {
   test.beforeAll(async () => {
-    try {
-      execSync("redis-cli flushall");
-    } catch {}
+    await clearAppRateLimitKeys();
   });
 
   test.beforeEach(async ({ page }) => {
@@ -71,9 +85,7 @@ test.describe("01. Authentication & Security Module", () => {
     await expect(alert).toContainText(/Terlalu banyak percobaan/i);
 
     // Clear rate limit lock so subsequent tests from 127.0.0.1 proceed smoothly
-    try {
-      execSync("redis-cli flushall");
-    } catch {}
+    await clearAppRateLimitKeys();
   });
 
   test("should successfully log out and redirect to /login", async ({ page }) => {

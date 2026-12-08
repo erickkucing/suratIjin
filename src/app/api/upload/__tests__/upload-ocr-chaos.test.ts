@@ -33,7 +33,7 @@ import fs from "fs";
 import crypto from "crypto";
 
 describe("Empirical Challenger M3-2: OCR, Upload Deduplication, Self-Healing & Fallback Chaos", () => {
-  const REAL_REDIS_URL = "redis://127.0.0.1:6379";
+  const REAL_REDIS_URL = process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15";
   const storageBase = process.env.STORAGE_PATH || "./storage/uploads";
   const createdFiles: string[] = [];
 

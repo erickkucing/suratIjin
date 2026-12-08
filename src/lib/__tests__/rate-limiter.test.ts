@@ -168,7 +168,7 @@ describe("Rate Limiter (Anti Brute-Force)", () => {
   // Redis-Backed Rate Limiting Path (Distributed Sliding Window)
   // ==========================================================================
   describe("Redis-Backed Rate Limiting Path (Distributed Sliding Window)", () => {
-    const TEST_REDIS_URL = "redis://127.0.0.1:6379";
+    const TEST_REDIS_URL = process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15";
 
     beforeEach(async () => {
       await initializeRedis(TEST_REDIS_URL);

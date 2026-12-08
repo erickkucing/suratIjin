@@ -20,7 +20,7 @@ import {
 } from "../redis";
 
 describe("Empirical Chaos & Soft Fallback Verification: src/lib/rate-limiter.ts", () => {
-  const REAL_REDIS_URL = "redis://127.0.0.1:6379";
+  const REAL_REDIS_URL = process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15";
 
   beforeEach(async () => {
     vi.useRealTimers();

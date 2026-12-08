@@ -75,6 +75,10 @@ import {
   parseRedisConnection,
   buildRedisUrl,
   formatMaskedRedisUrl,
+  DEFAULT_REDIS_DB,
+  DEFAULT_REDIS_KEY_PREFIX,
+  MIN_REDIS_DB,
+  MAX_REDIS_DB,
 } from "@/lib/redis-utils";
 import {
   parseDbUrl,
@@ -97,6 +101,7 @@ interface AdminClientProps {
   initialTeachers: any[];
   initialSettings: SystemSettingsData;
   superadminName: string;
+  redisKeyPrefix?: string;
 }
 
 export function AdminClient({
@@ -104,7 +109,9 @@ export function AdminClient({
   initialTeachers,
   initialSettings,
   superadminName: _superadminName,
+  redisKeyPrefix = DEFAULT_REDIS_KEY_PREFIX,
 }: AdminClientProps) {
+  const activeRedisKeyPrefix = redisKeyPrefix || DEFAULT_REDIS_KEY_PREFIX;
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"classes" | "teachers" | "settings" | "database">("classes");
   const [technicalSubTab, setTechnicalSubTab] = useState<"ai" | "database">("ai");
@@ -213,6 +220,7 @@ export function AdminClient({
   const [redisEnabled, setRedisEnabled] = useState<boolean>(initialSettings?.redisEnabled ?? false);
   const [redisHost, setRedisHost] = useState<string>(initialRedis.host);
   const [redisPort, setRedisPort] = useState<string>(initialRedis.port);
+  const [redisDb, setRedisDb] = useState<string>(initialRedis.db);
   const [redisPassword, setRedisPassword] = useState<string>(initialRedis.password);
   const [showRedisPassword, setShowRedisPassword] = useState(false);
   const [testingRedis, setTestingRedis] = useState(false);
@@ -231,6 +239,7 @@ export function AdminClient({
       const parsed = parseRedisConnection(initialSettings.redisUrl);
       setRedisHost((prev) => prev || parsed.host);
       setRedisPort((prev) => prev || parsed.port);
+      setRedisDb((prev) => prev || parsed.db);
       setRedisPassword((prev) => prev || parsed.password);
     }
   }, [initialSettings?.redisUrl]);
@@ -929,7 +938,7 @@ export function AdminClient({
     } else {
       setRedisHeartbeat({ checked: true, isConnected: false });
     }
-    const targetUrl = buildRedisUrl(redisHost, redisPort, redisPassword);
+    const targetUrl = buildRedisUrl(redisHost, redisPort, redisPassword, redisDb);
 
     try {
       const res = await updateRedisSettingsAction({
@@ -970,7 +979,7 @@ export function AdminClient({
   const handleTestRedisConnection = async () => {
     setTestingRedis(true);
     setRedisNotice(null);
-    const targetUrl = buildRedisUrl(redisHost, redisPort, redisPassword);
+    const targetUrl = buildRedisUrl(redisHost, redisPort, redisPassword, redisDb);
 
     try {
       const res = await testRedisConnectionAction(targetUrl);
@@ -1020,7 +1029,7 @@ export function AdminClient({
     e.preventDefault();
     setSavingRedis(true);
     setRedisNotice(null);
-    const targetUrl = buildRedisUrl(redisHost, redisPort, redisPassword);
+    const targetUrl = buildRedisUrl(redisHost, redisPort, redisPassword, redisDb);
 
     try {
       // Otomatis aktifkan toggle dan simpan ke database agar konfigurasi langsung aktif & persisten
@@ -3243,7 +3252,7 @@ export function AdminClient({
                         <span className="text-[var(--border-strong)] opacity-40">&bull;</span>
 
                         <span className="font-mono text-[var(--ink-muted)]">
-                          {redisHost || "127.0.0.1"}:{redisPort || "6379"}
+                          {redisHost || "127.0.0.1"}:{redisPort || "6379"}/{redisDb || DEFAULT_REDIS_DB}
                         </span>
 
                         {redisHeartbeat.isConnected && redisHeartbeat.latencyMs !== undefined && (
@@ -3272,7 +3281,7 @@ export function AdminClient({
 
                     {/* Redis Structured Configuration Form */}
                     <form onSubmit={handleSaveRedisSettings} className="space-y-4 pt-1">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                         <div className="sm:col-span-2">
                           <label
                             htmlFor="redis-host-input"
@@ -3309,6 +3318,32 @@ export function AdminClient({
                             spellCheck={false}
                           />
                         </div>
+
+                        <div>
+                          <label
+                            htmlFor="redis-db-input"
+                            className="block text-xs font-semibold text-[var(--ink-muted)] mb-1"
+                          >
+                            Database Index (0–15)
+                          </label>
+                          <select
+                            id="redis-db-input"
+                            value={redisDb}
+                            onChange={(e) => setRedisDb(e.target.value)}
+                            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] font-mono focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
+                          >
+                            {Array.from(
+                              { length: MAX_REDIS_DB - MIN_REDIS_DB + 1 },
+                              (_, i) => String(MIN_REDIS_DB + i)
+                            ).map((dbIndex) => (
+                              <option key={dbIndex} value={dbIndex}>
+                                {dbIndex === DEFAULT_REDIS_DB
+                                  ? `DB ${dbIndex} (Disarankan)`
+                                  : `DB ${dbIndex}`}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
 
                       <div>
@@ -3339,14 +3374,32 @@ export function AdminClient({
                         </div>
                       </div>
 
-                      {/* Synchronized URI Preview */}
-                      <div className="p-3 rounded-xl bg-[var(--canvas-subtle)] border border-[var(--border)]">
-                        <span className="block text-[11px] font-semibold text-[var(--ink-muted)] mb-0.5">
-                          URI Tersinkron (Otomatis):
-                        </span>
-                        <span className="font-mono text-xs text-[var(--ink)] break-all block">
-                          {formatMaskedRedisUrl(redisHost, redisPort, redisPassword)}
-                        </span>
+                      {/* Synchronized URI Preview & Read-Only Namespace Prefix */}
+                      <div className="p-3 rounded-xl bg-[var(--canvas-subtle)] border border-[var(--border)] space-y-2">
+                        <div>
+                          <span className="block text-[11px] font-semibold text-[var(--ink-muted)] mb-0.5">
+                            URI Tersinkron (Otomatis):
+                          </span>
+                          <span className="font-mono text-xs text-[var(--ink)] break-all block">
+                            {formatMaskedRedisUrl(redisHost, redisPort, redisPassword, redisDb)}
+                          </span>
+                        </div>
+                        <div className="pt-2 border-t border-[var(--border)]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                              Key Prefix (Isolasi Namespace):
+                            </span>
+                            <code
+                              data-testid="redis-key-prefix"
+                              className="px-2 py-0.5 rounded-md bg-[var(--surface)] border border-[var(--border)] font-mono text-xs font-semibold text-[var(--ink)]"
+                            >
+                              {activeRedisKeyPrefix}
+                            </code>
+                          </div>
+                          <p className="text-[11px] text-[var(--ink-muted)] mt-1">
+                            Otomatis diterapkan ke seluruh key aplikasi (ubah via env REDIS_KEY_PREFIX).
+                          </p>
+                        </div>
                       </div>
 
                       {/* Action Buttons Toolbar */}

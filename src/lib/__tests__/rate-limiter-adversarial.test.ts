@@ -20,7 +20,7 @@ import {
 } from "../redis";
 
 describe("Adversarial Challenge & Stress Suite for src/lib/rate-limiter.ts", () => {
-  const TEST_REDIS_URL = "redis://127.0.0.1:6379";
+  const TEST_REDIS_URL = process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15";
 
   beforeEach(async () => {
     await disconnectRedis();

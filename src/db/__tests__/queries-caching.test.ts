@@ -31,7 +31,7 @@ describe("Queries Redis Caching, Invalidation & Soft Fallback", () => {
   });
 
   it("should populate Redis cache on getClassDashboardData and hit cache on subsequent call", async () => {
-    await initializeRedis("redis://127.0.0.1:6379");
+    await initializeRedis(process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15");
     await invalidateClassDashboardCache(classId);
 
     const first = await getClassDashboardData(classId);
@@ -49,7 +49,7 @@ describe("Queries Redis Caching, Invalidation & Soft Fallback", () => {
   });
 
   it("should cache filtered queries with unique hash keys", async () => {
-    await initializeRedis("redis://127.0.0.1:6379");
+    await initializeRedis(process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15");
 
     const izinData = await getClassDashboardData(classId, { status: "Izin" });
     const izinKey = getClassDashboardCacheKey(classId, { status: "Izin" });
@@ -61,7 +61,7 @@ describe("Queries Redis Caching, Invalidation & Soft Fallback", () => {
   });
 
   it("should invalidate class dashboard pattern when invalidateClassDashboardCache is called", async () => {
-    await initializeRedis("redis://127.0.0.1:6379");
+    await initializeRedis(process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15");
 
     // Populate "all" and "status: Izin"
     await getClassDashboardData(classId);
@@ -81,7 +81,7 @@ describe("Queries Redis Caching, Invalidation & Soft Fallback", () => {
   });
 
   it("should cache getAdminOverviewData and invalidate on invalidateAdminOverviewCache", async () => {
-    await initializeRedis("redis://127.0.0.1:6379");
+    await initializeRedis(process.env.REDIS_TEST_URL || "redis://127.0.0.1:6379/15");
     await invalidateAdminOverviewCache();
 
     const overview = await getAdminOverviewData();
